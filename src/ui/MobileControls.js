@@ -1,41 +1,34 @@
+import { Icons } from './UIIcons.js';
+
 export class MobileControls {
     constructor(container, audioManager) {
         this.container = container;
         this.audioManager = audioManager;
         this.buttons = {};
 
-        // safe-area insets keep buttons clear of gesture-nav bars.
         const sat = 'env(safe-area-inset-top)';
         const sab = 'env(safe-area-inset-bottom)';
         const sar = 'env(safe-area-inset-right)';
 
-        this.createButton('jump', 'JUMP', `bottom: calc(18px + ${sab}); right: calc(18px + ${sar});`);
-        this.createButton('gather', 'GATHER', `bottom: calc(90px + ${sab}); right: calc(18px + ${sar});`);
-        this.createButton('action', 'TOOL', `bottom: calc(162px + ${sab}); right: calc(18px + ${sar});`);
-        this.createButton('sprint', 'SPRINT', `bottom: calc(234px + ${sab}); right: calc(18px + ${sar});`, true);
-        this.createButton('inventory', 'INV', `top: calc(15px + ${sat}); right: calc(15px + ${sar});`);
+        this.createButton('jump', 'JUMP', `bottom: calc(18px + ${sab}); right: calc(18px + ${sar});`, false, 'arrow-big-up');
+        this.createButton('gather', 'GATHER', `bottom: calc(90px + ${sab}); right: calc(18px + ${sar});`, false, 'axe');
+        this.createButton('action', 'TOOL', `bottom: calc(162px + ${sab}); right: calc(18px + ${sar});`, false, 'backpack');
+        this.createButton('sprint', 'SPRINT', `bottom: calc(234px + ${sab}); right: calc(18px + ${sar});`, true, 'zap');
+        this.createButton('inventory', 'INV', `top: calc(15px + ${sat}); right: calc(15px + ${sar});`, false, 'backpack');
+
+        this._applySavedLayout();
     }
 
-    createButton(id, label, defaultPositionCss, isToggle = false) {
+    createButton(id, label, defaultPositionCss, isToggle = false, iconName = null) {
         const btn = document.createElement('div');
         btn.id = `btn-${id}`;
-        btn.innerText = label;
-
-        const savedPos = localStorage.getItem(`ui_pos_${id}`);
-        const positionCss = savedPos ? JSON.parse(savedPos) : null;
-
-        btn.style.cssText = `
-            position: absolute;
-            ${positionCss ? `left: ${positionCss.x}px; top: ${positionCss.y}px;` : defaultPositionCss}
-            width: 64px; height: 64px; border-radius: 50%;
-            background: rgba(0, 0, 0, 0.5); border: 2px solid rgba(255, 255, 255, 0.7);
-            color: white; display: flex; align-items: center; justify-content: center;
-            font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.03em;
-            z-index: 150; pointer-events: auto; user-select: none;
-            -webkit-tap-highlight-color: transparent; backdrop-filter: blur(2px);
-            touch-action: none;
-        `;
+        btn.className = 'game-btn';
+        btn.dataset.label = label;
+        btn.innerHTML = `<span class="btn-icon" data-icon="${iconName}"></span>`;
+        btn.style.cssText = `position: absolute; ${defaultPositionCss}`;
         this.container.appendChild(btn);
+        Icons.set(btn.querySelector('.btn-icon'), iconName).catch(() => {});
+
         this.buttons[id] = { element: btn, active: false, isToggle: isToggle };
 
         let pressTimer = null;
@@ -46,71 +39,129 @@ export class MobileControls {
             e.preventDefault();
             e.stopPropagation();
             pointerId = e.pointerId;
-            btn.setPointerCapture(pointerId); // Capture pointer so pointerleave doesn't break it
+            btn.setPointerCapture(pointerId);
 
-            // Start 3-second timer to enter drag mode
+            // Hold 3 seconds to enter drag-and-place mode
             pressTimer = setTimeout(() => {
                 isDragging = true;
-                btn.style.borderColor = '#ff0000';
+                btn.classList.add('placing');
                 if (navigator.vibrate) navigator.vibrate(100);
             }, 3000);
         });
 
         btn.addEventListener('pointermove', (e) => {
-            if (isDragging) {
-                e.preventDefault();
-                const x = e.clientX - (btn.offsetWidth / 2);
-                const y = e.clientY - (btn.offsetHeight / 2);
-                btn.style.left = `${x}px`;
-                btn.style.top = `${y}px`;
-                btn.style.right = 'auto';
-                btn.style.bottom = 'auto';
-            }
+            if (!isDragging) return;
+            e.preventDefault();
+            const x = e.clientX - (btn.offsetWidth / 2);
+            const y = e.clientY - (btn.offsetHeight / 2);
+            btn.style.left = `${x}px`;
+            btn.style.top = `${y}px`;
+            btn.style.right = 'auto';
+            btn.style.bottom = 'auto';
         });
 
         const endHandler = (e) => {
             e.preventDefault();
             e.stopPropagation();
             clearTimeout(pressTimer);
-
-            try { btn.releasePointerCapture(pointerId); } catch(err) {}
+            try { btn.releasePointerCapture(pointerId); } catch (err) {}
 
             if (isDragging) {
                 isDragging = false;
-                btn.style.borderColor = 'rgba(255, 255, 255, 0.7)';
-                const rect = btn.getBoundingClientRect();
-                localStorage.setItem(`ui_pos_${id}`, JSON.stringify({ x: rect.left, y: rect.top }));
-                return; // Do not toggle if we were dragging
+                btn.classList.remove('placing');
+                this._saveButtonPosition(id, btn);
+                return; // do not trigger while repositioning
             }
 
-            // Normal Tap Logic
-            this.audioManager.playSound('click');
-            if (id === 'jump') window.dispatchEvent(new Event('game_jump'));
+            // ---- Normal tap ----
+            this.audioManager?.playSound('click');
+
+            if (id === 'jump') {
+                // One real jump per press — never a toggle.
+                window.dispatchEvent(new Event('game_jump'));
+                return;
+            }
 
             if (isToggle) {
                 this.buttons[id].active = !this.buttons[id].active;
-                if (this.buttons[id].active) {
-                    btn.style.background = 'rgba(255, 255, 255, 0.8)';
-                    btn.style.color = 'black';
-                } else {
-                    btn.style.background = 'rgba(0, 0, 0, 0.5)';
-                    btn.style.color = 'white';
-                }
+                btn.classList.toggle('active', this.buttons[id].active);
             } else {
                 this.buttons[id].active = true;
-                btn.style.background = 'rgba(255, 255, 255, 0.8)';
-                btn.style.color = 'black';
+                btn.classList.add('active');
+                // For momentary buttons: fire once, then release.
+                if (id === 'inventory') {
+                    window.dispatchEvent(new Event('game_inventory'));
+                }
                 setTimeout(() => {
-                    if (!this.buttons[id].active) {
-                        btn.style.background = 'rgba(0, 0, 0, 0.5)';
-                        btn.style.color = 'white';
-                    }
-                }, 100);
+                    this.buttons[id].active = false;
+                    btn.classList.remove('active');
+                }, 120);
             }
         };
 
         btn.addEventListener('pointerup', endHandler);
         btn.addEventListener('pointercancel', endHandler);
+    }
+
+    // ---- Persistent layout ---------------------------------------------
+
+    _saveButtonPosition(id, btn) {
+        const rect = btn.getBoundingClientRect();
+        const cRect = this.container.getBoundingClientRect();
+        const layout = this._readLayout();
+        layout[id] = {
+            x: (rect.left - cRect.left) / cRect.width,
+            y: (rect.top - cRect.top) / cRect.height
+        };
+        localStorage.setItem('sa_layout_active', JSON.stringify(layout));
+    }
+
+    _readLayout() {
+        try { return JSON.parse(localStorage.getItem('sa_layout_active') || '{}'); }
+        catch (e) { return {}; }
+    }
+
+    _applySavedLayout() {
+        this.applyLayout(this._readLayout());
+    }
+
+    // Public: { buttonId: { x, y } } as 0..1 fractions of the screen.
+    applyLayout(layout) {
+        const cRect = this.container.getBoundingClientRect();
+        Object.entries(this.buttons).forEach(([id, b]) => {
+            const pos = layout[id];
+            if (pos && typeof pos.x === 'number') {
+                b.element.style.left = `${pos.x * cRect.width}px`;
+                b.element.style.top = `${pos.y * cRect.height}px`;
+                b.element.style.right = 'auto';
+                b.element.style.bottom = 'auto';
+            }
+        });
+        // Save whatever was applied so it persists.
+        if (Object.keys(layout).length) {
+            localStorage.setItem('sa_layout_active', JSON.stringify(layout));
+        }
+    }
+
+    resetLayout() {
+        localStorage.removeItem('sa_layout_active');
+        Object.values(this.buttons).forEach(b => b.element.remove());
+        this.buttons = {};
+        const sat = 'env(safe-area-inset-top)';
+        const sab = 'env(safe-area-inset-bottom)';
+        const sar = 'env(safe-area-inset-right)';
+        this.createButton('jump', 'JUMP', `bottom: calc(18px + ${sab}); right: calc(18px + ${sar});`, false, 'arrow-big-up');
+        this.createButton('gather', 'GATHER', `bottom: calc(90px + ${sab}); right: calc(18px + ${sar});`, false, 'axe');
+        this.createButton('action', 'TOOL', `bottom: calc(162px + ${sab}); right: calc(18px + ${sar});`, false, 'backpack');
+        this.createButton('sprint', 'SPRINT', `bottom: calc(234px + ${sab}); right: calc(18px + ${sar});`, true, 'zap');
+        this.createButton('inventory', 'INV', `top: calc(15px + ${sat}); right: calc(15px + ${sar});`, false, 'backpack');
+    }
+
+    // Show/hide all buttons (hidden in the start menu).
+    setVisible(visible) {
+        Object.values(this.buttons).forEach(b => {
+            b.element.style.display = visible ? 'flex' : 'none';
+        });
     }
 
     isPressed(id) { return this.buttons[id]?.active || false; }

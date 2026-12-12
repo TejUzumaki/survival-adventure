@@ -1,28 +1,13 @@
+import { Icons } from './UIIcons.js';
+
 export class InventoryUI {
     constructor(container) {
         this.container = container;
         this.isOpen = false;
         this.selectedSlot = -1; // For drag/drop logic
-        
+
         this.element = document.createElement('div');
         this.element.id = 'inventory-ui';
-        this.element.style.cssText = `
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            background: rgba(0, 0, 0, 0.9);
-            border: 2px solid rgba(255, 255, 255, 0.5);
-            border-radius: 10px;
-            padding: 20px;
-            color: white;
-            font-family: sans-serif;
-            display: none;
-            flex-direction: column;
-            align-items: center;
-            z-index: 200;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-        `;
         this.container.appendChild(this.element);
     }
 
@@ -32,54 +17,49 @@ export class InventoryUI {
         this.selectedSlot = -1; // Reset selection on close
     }
 
-    update(items) {
+    async update(items) {
         if (!this.isOpen) return;
-        
-        let html = `<h2 style="margin-bottom: 15px;">Inventory</h2>`;
-        html += `<div style="display: grid; grid-template-columns: repeat(4, 60px); gap: 10px;">`;
-        
+
+        let html = `<h2>Inventory</h2>`;
+        html += `<div class="inv-grid">`;
+
         for (let i = 0; i < items.length; i++) {
             const item = items[i];
             const isSelected = this.selectedSlot === i;
-            
-            let icon = '';
-            let count = '';
-            if (item) {
-                if (item.name === 'wood') icon = '🪵';
-                else if (item.name === 'stone') icon = '🪨';
-                count = item.count;
-            }
-            
+
+            // SVG icons per resource type
+            const icon = item
+                ? (item.name === 'wood' ? 'tree-pine' : item.name === 'stone' ? 'mountain' : 'hand')
+                : null;
+
             html += `
-                <div class="inv-slot" data-index="${i}" style="
-                    width: 60px; height: 60px; 
-                    background: ${isSelected ? 'rgba(255,255,0,0.3)' : 'rgba(255,255,255,0.1)'}; 
-                    border: 2px solid ${isSelected ? 'yellow' : 'rgba(255,255,255,0.2)'}; 
-                    border-radius: 5px; 
-                    display: flex; flex-direction: column; 
-                    align-items: center; justify-content: center;
-                    font-size: 24px; cursor: pointer; user-select: none;
-                ">
-                    <span>${icon}</span>
-                    <span style="font-size: 12px; font-weight: bold;">${count}</span>
+                <div class="inv-slot ${isSelected ? 'selected' : ''}" data-index="${i}">
+                    ${item
+                        ? `<span class="slot-icon" data-icon="${icon}"></span>
+                           <span class="slot-count">${item.count}</span>`
+                        : `<span class="slot-empty"></span>`}
                 </div>
             `;
         }
-        
+
         html += `</div>`;
-        html += `<button id="close-inventory" style="margin-top: 20px; padding: 10px 20px; background: #4a7a3a; color: white; border: none; border-radius: 5px; font-weight: bold;">CLOSE</button>`;
-        
+        html += `<button class="inv-close"><span class="btn-icon" data-icon="x"></span><span>CLOSE</span></button>`;
+
         this.element.innerHTML = html;
-        
-        // Attach listeners
-        document.getElementById('close-inventory').addEventListener('click', () => this.toggle());
-        
+
+        // Fill icon placeholders with real SVG markup
+        this.element.querySelectorAll('[data-icon]').forEach(async (el) => {
+            await Icons.set(el, el.dataset.icon);
+        });
+
+        this.element.querySelector('.inv-close').addEventListener('click', () => this.toggle());
+
         const slots = this.element.querySelectorAll('.inv-slot');
         slots.forEach(slot => {
             slot.addEventListener('pointerdown', (e) => {
                 e.preventDefault();
                 const index = parseInt(slot.dataset.index);
-                
+
                 if (this.selectedSlot === -1) {
                     // Selecting a slot
                     if (items[index]) {
@@ -89,7 +69,6 @@ export class InventoryUI {
                 } else {
                     // Swapping
                     if (this.selectedSlot !== index) {
-                        // Trigger swap event for Game.js to handle
                         window.dispatchEvent(new CustomEvent('inventory_swap', { detail: { a: this.selectedSlot, b: index } }));
                     }
                     this.selectedSlot = -1;

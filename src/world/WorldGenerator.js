@@ -76,6 +76,20 @@ export class WorldGenerator {
         this.resourceSystem = resourceSystem;
     }
 
+    // Nearest already-registered resource mesh within propRange — props
+    // spawned close to a tree/rock are parented to it (see placeAsset).
+    _findHostForResourceAt(x, z, propRange = 2.0) {
+        if (!this.resourceSystem) return null;
+        let best = null, bestDist = propRange;
+        for (const res of this.resourceSystem.resources) {
+            if (res.userData.isFalling) continue;
+            const dx = res.position.x - x, dz = res.position.z - z;
+            const d = Math.sqrt(dx * dx + dz * dz);
+            if (d < bestDist) { bestDist = d; best = res; }
+        }
+        return best;
+    }
+
     async _populateEnvironment() {
         const assetsToLoad = [
             'CommonTree_1.gltf', 'CommonTree_2.gltf', 'CommonTree_3.gltf',
@@ -99,6 +113,9 @@ export class WorldGenerator {
 
         // Helper to add asset, register collider, and register as a
         // harvestable resource (trees -> 'tree', rocks -> 'rock').
+        // Non-collider props placed near a resource become its children so
+        // they fall/vanish together with it (no floating mushrooms when a
+        // tree is chopped).
         const placeAsset = (asset, x, z, scale, resourceType = null) => {
             const clone = asset.scene.clone();
             const y = this._getTerrainHeight(x, z);
@@ -110,6 +127,17 @@ export class WorldGenerator {
             clone.traverse(o => {
                 if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
             });
+
+            if (!resourceType) {
+                const host = this._findHostForResourceAt(x, z);
+                if (host) {
+                    // Attach as child: follows the host when it falls.
+                    const local = clone.position.clone().sub(host.position);
+                    clone.position.copy(local);
+                    host.add(clone);
+                    return clone;
+                }
+            }
 
             this.scene.add(clone);
 

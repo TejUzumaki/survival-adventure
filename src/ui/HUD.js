@@ -1,16 +1,21 @@
+import { Icons } from './UIIcons.js';
+
 export class HUD {
     constructor(container) {
         this.container = container;
 
-        // Resource chips + FPS (top-left)
+        // Resource chips + FPS (top-left) — icons instead of emoji
         this.element = document.createElement('div');
         this.element.id = 'hud';
         this.element.innerHTML = `
             <div id="hud-fps">FPS 60</div>
-            <div class="hud-chip"><span class="chip-icon">&#129717;</span><span class="chip-count" id="hud-wood">0</span></div>
-            <div class="hud-chip"><span class="chip-icon">&#129704;</span><span class="chip-count" id="hud-stone">0</span></div>
+            <div class="hud-chip"><span class="chip-icon" data-icon="tree-pine"></span><span class="chip-count" id="hud-wood">0</span></div>
+            <div class="hud-chip"><span class="chip-icon" data-icon="mountain"></span><span class="chip-count" id="hud-stone">0</span></div>
         `;
         this.container.appendChild(this.element);
+        this.element.querySelectorAll('.chip-icon').forEach(async (el) => {
+            await Icons.set(el, el.dataset.icon);
+        });
 
         // Stamina Bar
         this.staminaContainer = document.createElement('div');
@@ -64,5 +69,13 @@ export class HUD {
         this.toolLabel.classList.add('show');
         clearTimeout(this._toolTimer);
         this._toolTimer = setTimeout(() => this.toolLabel.classList.remove('show'), duration);
+    }
+
+    // Show/hide during the start menu
+    setVisible(visible) {
+        this.element.style.display = visible ? 'flex' : 'none';
+        this.staminaContainer.style.display = visible ? 'block' : 'none';
+        this.toast.style.display = visible ? 'block' : 'none';
+        this.toolLabel.style.display = visible ? 'block' : 'none';
     }
 }

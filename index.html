@@ -5,21 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="theme-color" content="#0a150a" />
+    <meta name="theme-color" content="#0a1512" />
     <meta name="description" content="Survival Adventure — a 3D mobile survival game: gather wood and stone, craft tools, explore the forest." />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href="/icons/leaf.svg" />
     <title>Survival Adventure</title>
+    <link rel="preload" href="/fonts/MedievalSharp.ttf" as="font" type="font/ttf" crossorigin />
     <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
     <div id="game-container">
         <!-- WebGL Canvas will be injected here -->
-        <!-- UI Canvas will be overlaid here in later phases -->
         <div id="ui-overlay"></div>
 
-        <!-- Loading screen: visible until all initial assets are ready -->
+        <!-- Loading screen: green center fading to teal edges, bamboo bar -->
         <div id="loading-screen">
-            <h1>Survival Adventure</h1>
+            <div id="loading-floats"></div>
+            <h1 class="game-title">Survival<br>Adventure</h1>
             <div id="loading-bar"><div id="loading-fill"></div></div>
             <div id="loading-text">Loading... 0%</div>
             <div class="loading-hint">Gather wood and stone &bull; Craft tools &bull; Survive</div>
