@@ -1,54 +1,68 @@
 export class HUD {
     constructor(container) {
         this.container = container;
+
+        // Resource chips + FPS (top-left)
         this.element = document.createElement('div');
         this.element.id = 'hud';
-        this.element.style.cssText = `
-            position: absolute;
-            top: 20px;
-            left: 20px;
-            color: white;
-            font-family: sans-serif;
-            font-size: 16px;
-            text-shadow: 2px 2px 4px black;
-            z-index: 100;
-            pointer-events: none;
+        this.element.innerHTML = `
+            <div id="hud-fps">FPS 60</div>
+            <div class="hud-chip"><span class="chip-icon">&#129717;</span><span class="chip-count" id="hud-wood">0</span></div>
+            <div class="hud-chip"><span class="chip-icon">&#129704;</span><span class="chip-count" id="hud-stone">0</span></div>
         `;
         this.container.appendChild(this.element);
-        
+
         // Stamina Bar
         this.staminaContainer = document.createElement('div');
-        this.staminaContainer.style.cssText = `
-            position: absolute;
-            bottom: 20px;
-            left: 20px;
-            width: 150px;
-            height: 10px;
-            background: rgba(0,0,0,0.5);
-            border: 1px solid white;
-            border-radius: 5px;
-            z-index: 100;
-            overflow: hidden;
-        `;
+        this.staminaContainer.id = 'stamina-bar';
         this.staminaFill = document.createElement('div');
-        this.staminaFill.style.cssText = `
-            width: 100%;
-            height: 100%;
-            background: #4a7a3a;
-            transition: width 0.1s;
-        `;
+        this.staminaFill.id = 'stamina-fill';
         this.staminaContainer.appendChild(this.staminaFill);
         this.container.appendChild(this.staminaContainer);
 
-        this.update({ wood: 0, stone: 0 }, 100, 60);
+        // Toast (e.g. "Inventory full!")
+        this.toast = document.createElement('div');
+        this.toast.id = 'hud-toast';
+        this.toast.textContent = 'Inventory full!';
+        this.container.appendChild(this.toast);
+        this._toastTimer = null;
+
+        // Equipped tool label
+        this.toolLabel = document.createElement('div');
+        this.toolLabel.id = 'hud-tool';
+        this.container.appendChild(this.toolLabel);
+        this._toolTimer = null;
+
+        this.update([], 100, 60, false);
     }
 
-    update(resources, stamina, fps) {
-        this.element.innerHTML = `
-            FPS: ${fps}<br>
-            🪵 Wood: ${resources.wood || 0}<br>
-            🪨 Stone: ${resources.stone || 0}
-        `;
-        this.staminaFill.style.width = `${stamina}%`;
+    update(resources, stamina, fps, isExhausted) {
+        const wood = resources.find ? (resources.find(i => i && i.name === 'wood')?.count || 0) : (resources.wood || 0);
+        const stone = resources.find ? (resources.find(i => i && i.name === 'stone')?.count || 0) : (resources.stone || 0);
+
+        const woodEl = this.element.querySelector('#hud-wood');
+        const stoneEl = this.element.querySelector('#hud-stone');
+        const fpsEl = this.element.querySelector('#hud-fps');
+        if (woodEl) woodEl.textContent = wood;
+        if (stoneEl) stoneEl.textContent = stone;
+        if (fpsEl) fpsEl.textContent = `FPS ${fps}`;
+
+        this.staminaFill.style.width = `${Math.max(0, Math.min(100, stamina))}%`;
+        this.staminaFill.classList.toggle('low', stamina < 30);
+        this.staminaContainer.classList.toggle('exhausted', !!isExhausted);
+    }
+
+    showToast(message, duration = 2000) {
+        this.toast.textContent = message;
+        this.toast.classList.add('show');
+        clearTimeout(this._toastTimer);
+        this._toastTimer = setTimeout(() => this.toast.classList.remove('show'), duration);
+    }
+
+    showTool(label, duration = 1500) {
+        this.toolLabel.textContent = label;
+        this.toolLabel.classList.add('show');
+        clearTimeout(this._toolTimer);
+        this._toolTimer = setTimeout(() => this.toolLabel.classList.remove('show'), duration);
     }
 }

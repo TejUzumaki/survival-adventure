@@ -55,7 +55,7 @@ export class Game {
     }
 
     async init() {
-        this.renderer = new THREE.WebGLRenderer({ 
+        this.renderer = new THREE.WebGLRenderer({
             antialias: false, powerPreference: 'high-performance', stencil: false, depth: true
         });
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -71,37 +71,51 @@ export class Game {
         this.sceneManager = new SceneManager();
         this.assetManager = new AssetManager();
         this.inputManager = new InputManager(this.container);
-        
+
         this.audioManager = new AudioManager();
         this.audioManager.init();
 
         this.mobileControls = new MobileControls(this.container, this.audioManager);
-        
+
         this.inventorySystem = new InventorySystem();
         this.hud = new HUD(this.container);
         this.inventoryUI = new InventoryUI(this.container);
 
-        this.resourceSystem = new ResourceSystem(this.sceneManager.scene, null, null, this.inventorySystem, this.audioManager);
+        this.worldGenerator = new WorldGenerator(this.sceneManager.scene, this.assetManager, this.inventorySystem, this.audioManager);
 
-        this.worldGenerator = new WorldGenerator(this.sceneManager.scene, this.assetManager, this.resourceSystem);
+        // ResourceSystem created early; player and worldGenerator are
+        // attached as soon as they exist (see _attachResourceTargets).
+        this.resourceSystem = new ResourceSystem(this.sceneManager.scene, null, null, this.inventorySystem, this.audioManager);
+        this.worldGenerator.setResourceSystem(this.resourceSystem);
+
+        this.setLoadProgress(0.05, 'Generating world...');
         await this.worldGenerator.generate();
+        this.setLoadProgress(0.35, 'Loading characters...');
 
         await this.loadInitialAssets();
 
-        window.addEventListener('game_jump', () => this.playerController.jump());
+        window.addEventListener('game_jump', () => this.playerController?.jump());
         window.addEventListener('resize', this.onResize);
         window.addEventListener('contextmenu', e => e.preventDefault());
-        
+
         // Listen for inventory swaps
         window.addEventListener('inventory_swap', (e) => {
             this.inventorySystem.swapItems(e.detail.a, e.detail.b);
             this.inventoryUI.update(this.inventorySystem.getItems());
         });
+
+        // Listen for inventory-full feedback from ResourceSystem
+        window.addEventListener('inventory_full', () => {
+            this.hud.showToast('Inventory full!');
+        });
+
+        this.hideLoadingScreen();
     }
 
     async loadInitialAssets() {
         try {
             const playerGltf = await this.assetManager.loadGLTF('/assets/characters/UAL1_Standard_RM.glb', 'player');
+            this.setLoadProgress(0.6, 'Preparing player...');
             this.player = playerGltf.scene;
             AssetManager.setupShadows(this.player);
             this.sceneManager.add(this.player);
@@ -110,9 +124,10 @@ export class Game {
             this.animationController = new AnimationController(this.player, playerGltf.animations);
             this.playerController = new PlayerController(this.sceneManager.scene, this.camera, this.player, this.worldGenerator);
             this.equipmentSystem = new EquipmentSystem(this.player, this.assetManager);
-            
-            this.resourceSystem.player = this.player;
 
+            this._attachResourceTargets();
+
+            this.setLoadProgress(0.85, 'Loading companion...');
             const companionGltf = await this.assetManager.loadGLTF('/assets/characters/RobotExpressive (1).glb', 'companion');
             this.companion = companionGltf.scene;
             this.companion.scale.set(0.15, 0.15, 0.15);
@@ -121,9 +136,34 @@ export class Game {
 
             this.cameraController = new CameraController(this.camera, this.container, this.player, this.worldGenerator);
             this.companionSystem = new CompanionSystem(this.companion, companionGltf.animations, this.player, this.worldGenerator);
-
         } catch (error) {
             console.error("Failed to load initial assets", error);
+            this.setLoadProgress(1, 'Failed to load assets');
+        }
+    }
+
+    _attachResourceTargets() {
+        // ResourceSystem needs the live player and world generator for
+        // harvesting (find nearby resource, remove its collider on fall).
+        if (this.resourceSystem) {
+            this.resourceSystem.player = this.player;
+            this.resourceSystem.worldGenerator = this.worldGenerator;
+        }
+    }
+
+    setLoadProgress(fraction, label) {
+        const fill = document.getElementById('loading-fill');
+        const text = document.getElementById('loading-text');
+        const pct = Math.round(fraction * 100);
+        if (fill) fill.style.width = `${pct}%`;
+        if (text) text.textContent = label ? `${label} ${pct}%` : `Loading... ${pct}%`;
+    }
+
+    hideLoadingScreen() {
+        const screen = document.getElementById('loading-screen');
+        if (screen) {
+            screen.classList.add('hidden');
+            setTimeout(() => screen.remove(), 600);
         }
     }
 
@@ -164,7 +204,7 @@ export class Game {
             this.fps = Math.round((this.frames * 1000) / (now - this.prevTime));
             this.prevTime = now;
             this.frames = 0;
-            
+
             if (this.fps < 30) {
                 this.lowFpsTimer += 1;
                 if (this.lowFpsTimer >= 2 && this.renderer.getPixelRatio() > 1) {
@@ -182,25 +222,28 @@ export class Game {
         if (this.playerController && this.inputManager) {
             const moveVector = this.inputManager.getMovementVector();
             const isSprinting = this.mobileControls.isPressed('sprint');
-            
+
             if (this.mobileControls.consumePress('action')) {
                 const currentTool = this.equipmentSystem.getCurrentTool();
-                if (currentTool === null) this.equipmentSystem.equip('axe');
-                else if (currentTool === 'axe') this.equipmentSystem.equip('pickaxe');
-                else if (currentTool === 'pickaxe') this.equipmentSystem.unequip();
+                let nextTool = null;
+                let nextLabel = 'Empty hands';
+                if (currentTool === null) { nextTool = 'axe'; nextLabel = 'Axe equipped'; }
+                else if (currentTool === 'axe') { nextTool = 'pickaxe'; nextLabel = 'Pickaxe equipped'; }
+                else { nextTool = null; nextLabel = 'Empty hands'; }
+
+                const equipPromise = nextTool
+                    ? this.equipmentSystem.equip(nextTool)
+                    : Promise.resolve(this.equipmentSystem.unequip());
+                equipPromise.then(() => this.hud?.showTool(nextLabel)).catch(() => {});
             }
 
             if (this.mobileControls.consumePress('gather')) {
                 const equippedTool = this.equipmentSystem.getCurrentTool();
                 this.animationController.triggerAttack();
-                
-                setTimeout(() => {
-                    this.resourceSystem.harvest(equippedTool);
-                }, 300);
-            }
 
-            if (this.mobileControls.consumePress('inventory')) {
-                this.inventoryUI.toggle();
+                setTimeout(() => {
+                    this.resourceSystem?.harvest(equippedTool);
+                }, 300);
             }
 
             this.playerController.update(delta, moveVector, isSprinting);
@@ -218,8 +261,9 @@ export class Game {
 
         if (this.companionSystem) this.companionSystem.update(delta);
         if (this.resourceSystem) this.resourceSystem.update(delta);
-        
-        this.hud.update(this.inventorySystem.getItems(), this.playerController.stamina, this.fps);
+
+        this.hud.update(this.inventorySystem.getItems(), this.playerController.stamina, this.fps,
+            this.playerController.isExhausted);
         if (this.inventoryUI.isOpen) {
             this.inventoryUI.update(this.inventorySystem.getItems());
         }

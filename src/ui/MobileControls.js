@@ -3,29 +3,34 @@ export class MobileControls {
         this.container = container;
         this.audioManager = audioManager;
         this.buttons = {};
-        
-        this.createButton('jump', 'JUMP', 'bottom: 15px; right: 20px;');
-        this.createButton('gather', 'GATH', 'bottom: 80px; right: 20px;');
-        this.createButton('action', 'ACT', 'bottom: 145px; right: 20px;');
-        this.createButton('sprint', 'SPRINT', 'bottom: 210px; right: 20px;', true);
-        this.createButton('inventory', 'INV', 'top: 15px; right: 15px;');
+
+        // safe-area insets keep buttons clear of gesture-nav bars.
+        const sat = 'env(safe-area-inset-top)';
+        const sab = 'env(safe-area-inset-bottom)';
+        const sar = 'env(safe-area-inset-right)';
+
+        this.createButton('jump', 'JUMP', `bottom: calc(18px + ${sab}); right: calc(18px + ${sar});`);
+        this.createButton('gather', 'GATHER', `bottom: calc(90px + ${sab}); right: calc(18px + ${sar});`);
+        this.createButton('action', 'TOOL', `bottom: calc(162px + ${sab}); right: calc(18px + ${sar});`);
+        this.createButton('sprint', 'SPRINT', `bottom: calc(234px + ${sab}); right: calc(18px + ${sar});`, true);
+        this.createButton('inventory', 'INV', `top: calc(15px + ${sat}); right: calc(15px + ${sar});`);
     }
 
     createButton(id, label, defaultPositionCss, isToggle = false) {
         const btn = document.createElement('div');
         btn.id = `btn-${id}`;
         btn.innerText = label;
-        
+
         const savedPos = localStorage.getItem(`ui_pos_${id}`);
         const positionCss = savedPos ? JSON.parse(savedPos) : null;
 
         btn.style.cssText = `
             position: absolute;
             ${positionCss ? `left: ${positionCss.x}px; top: ${positionCss.y}px;` : defaultPositionCss}
-            width: 55px; height: 55px; border-radius: 50%;
+            width: 64px; height: 64px; border-radius: 50%;
             background: rgba(0, 0, 0, 0.5); border: 2px solid rgba(255, 255, 255, 0.7);
             color: white; display: flex; align-items: center; justify-content: center;
-            font-size: 10px; font-weight: bold; text-transform: uppercase;
+            font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.03em;
             z-index: 150; pointer-events: auto; user-select: none;
             -webkit-tap-highlight-color: transparent; backdrop-filter: blur(2px);
             touch-action: none;
@@ -42,7 +47,7 @@ export class MobileControls {
             e.stopPropagation();
             pointerId = e.pointerId;
             btn.setPointerCapture(pointerId); // Capture pointer so pointerleave doesn't break it
-            
+
             // Start 3-second timer to enter drag mode
             pressTimer = setTimeout(() => {
                 isDragging = true;
@@ -67,7 +72,7 @@ export class MobileControls {
             e.preventDefault();
             e.stopPropagation();
             clearTimeout(pressTimer);
-            
+
             try { btn.releasePointerCapture(pointerId); } catch(err) {}
 
             if (isDragging) {
@@ -81,7 +86,7 @@ export class MobileControls {
             // Normal Tap Logic
             this.audioManager.playSound('click');
             if (id === 'jump') window.dispatchEvent(new Event('game_jump'));
-            
+
             if (isToggle) {
                 this.buttons[id].active = !this.buttons[id].active;
                 if (this.buttons[id].active) {
@@ -103,13 +108,13 @@ export class MobileControls {
                 }, 100);
             }
         };
-        
+
         btn.addEventListener('pointerup', endHandler);
         btn.addEventListener('pointercancel', endHandler);
     }
 
     isPressed(id) { return this.buttons[id]?.active || false; }
-    
+
     consumePress(id) {
         if (this.buttons[id]?.active && !this.buttons[id]?.isToggle) {
             this.buttons[id].active = false;

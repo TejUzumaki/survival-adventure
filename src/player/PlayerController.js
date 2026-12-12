@@ -19,13 +19,13 @@ export class PlayerController {
         // Stamina
         this.maxStamina = 100;
         this.stamina = 100;
-        this.staminaDrain = 25; 
-        this.staminaRegen = 15; 
+        this.staminaDrain = 25;
+        this.staminaRegen = 15;
         this.isExhausted = false; // Cooldown flag
 
         this.raycaster = new THREE.Raycaster();
         this.downVector = new THREE.Vector3(0, -1, 0);
-        
+
         this._tempMove = new THREE.Vector3();
         this._tempForward = new THREE.Vector3();
         this._tempRight = new THREE.Vector3();
@@ -35,9 +35,9 @@ export class PlayerController {
     update(delta, inputVector, isSprinting) {
         this._handleGroundCheck();
         this._handleGravity(delta);
-        
+
         const isMoving = inputVector.x !== 0 || inputVector.y !== 0;
-        
+
         // Stamina & Exhaustion Logic
         if (this.isExhausted) {
             this.stamina += this.staminaRegen * delta;
@@ -58,7 +58,7 @@ export class PlayerController {
         const actualSprint = isSprinting && this.stamina > 0 && !this.isExhausted;
 
         this._handleMovement(delta, inputVector, actualSprint);
-        
+
         if (this.mesh.position.y < -10) {
             this.mesh.position.set(0, 20, 0);
             this.velocityY = 0;
@@ -90,37 +90,43 @@ export class PlayerController {
         this.camera.getWorldDirection(this._tempForward);
         this._tempForward.y = 0;
         this._tempForward.normalize();
-        
+
         this._tempRight.crossVectors(this._tempForward, this.mesh.up).normalize();
 
         this._tempMove.set(0, 0, 0);
         this._tempMove.addScaledVector(this._tempForward, -inputVector.y);
         this._tempMove.addScaledVector(this._tempRight, inputVector.x);
-        
+
         if (this._tempMove.lengthSq() > 0) {
             this._tempMove.normalize();
-            
-            let nextX = this.mesh.position.x + this._tempMove.x * speed * delta;
-            let nextZ = this.mesh.position.z + this._tempMove.z * speed * delta;
-            
-            let isBlocked = false;
+
             const playerRadius = 0.5;
-            
-            for (const collider of this.worldGenerator.colliders) {
-                const dx = nextX - collider.x;
-                const dz = nextZ - collider.z;
-                const distSq = dx * dx + dz * dz;
-                const minDist = collider.radius + playerRadius;
-                
-                if (distSq < minDist * minDist) {
-                    isBlocked = true;
-                    break;
+
+            // Slide along obstacles: try full move first; if blocked, try
+            // X-only and Z-only steps so the player glides around trees
+            // instead of sticking dead against them.
+            const tryMove = (nx, nz) => {
+                for (const collider of this.worldGenerator.colliders) {
+                    const dx = nx - collider.x;
+                    const dz = nz - collider.z;
+                    const distSq = dx * dx + dz * dz;
+                    const minDist = collider.radius + playerRadius;
+                    if (distSq < minDist * minDist) return false;
                 }
-            }
-            
-            if (!isBlocked) {
+                return true;
+            };
+
+            const nextX = this.mesh.position.x + this._tempMove.x * speed * delta;
+            const nextZ = this.mesh.position.z + this._tempMove.z * speed * delta;
+
+            if (tryMove(nextX, nextZ)) {
                 this.mesh.position.x = nextX;
                 this.mesh.position.z = nextZ;
+            } else {
+                const slideX = this.mesh.position.x + this._tempMove.x * speed * delta;
+                const slideZ = this.mesh.position.z + this._tempMove.z * speed * delta;
+                if (tryMove(slideX, this.mesh.position.z)) this.mesh.position.x = slideX;
+                if (tryMove(this.mesh.position.x, slideZ)) this.mesh.position.z = slideZ;
             }
 
             const targetAngle = Math.atan2(this._tempMove.x, this._tempMove.z);

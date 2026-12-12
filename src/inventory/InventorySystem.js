@@ -1,12 +1,8 @@
 export class InventorySystem {
     constructor() {
-        // 12 slots (null means empty)
+        // 12 slots (null means empty). Starts genuinely empty —
+        // no test items shipped to players.
         this.items = new Array(12).fill(null);
-        
-        // Pre-fill some items for testing the UI
-        this.items[0] = { name: 'wood', count: 5 };
-        this.items[1] = { name: 'stone', count: 3 };
-        this.items[5] = { name: 'wood', count: 2 };
     }
 
     addItem(itemName, amount) {
@@ -14,16 +10,18 @@ export class InventorySystem {
         for (let i = 0; i < this.items.length; i++) {
             if (this.items[i] && this.items[i].name === itemName) {
                 this.items[i].count += amount;
-                return;
+                return true;
             }
         }
         // Find empty slot
         for (let i = 0; i < this.items.length; i++) {
             if (!this.items[i]) {
                 this.items[i] = { name: itemName, count: amount };
-                return;
+                return true;
             }
         }
+        // No space: caller can show "Inventory full" feedback.
+        return false;
     }
 
     swapItems(index1, index2) {

@@ -5,7 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#0a150a" />
+    <meta name="description" content="Survival Adventure — a 3D mobile survival game: gather wood and stone, craft tools, explore the forest." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Survival Adventure</title>
     <link rel="stylesheet" href="./style.css" />
 </head>
@@ -14,6 +16,14 @@
         <!-- WebGL Canvas will be injected here -->
         <!-- UI Canvas will be overlaid here in later phases -->
         <div id="ui-overlay"></div>
+
+        <!-- Loading screen: visible until all initial assets are ready -->
+        <div id="loading-screen">
+            <h1>Survival Adventure</h1>
+            <div id="loading-bar"><div id="loading-fill"></div></div>
+            <div id="loading-text">Loading... 0%</div>
+            <div class="loading-hint">Gather wood and stone &bull; Craft tools &bull; Survive</div>
+        </div>
     </div>
     <script type="module" src="/src/main.js"></script>
 </body>
