@@ -35,6 +35,10 @@ export class CameraController {
         this.updateSphericalFromCamera();
     }
 
+    dispose() {
+        this.touchZone?.remove();
+    }
+
     initTouchZone() {
         this.touchZone = document.createElement('div');
         this.touchZone.id = 'camera-touch-zone';

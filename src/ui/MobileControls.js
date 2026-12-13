@@ -5,18 +5,35 @@ export class MobileControls {
         this.container = container;
         this.audioManager = audioManager;
         this.buttons = {};
+        this.isEditing = false; // true while the fullscreen layout editor runs
 
         const sat = 'env(safe-area-inset-top)';
         const sab = 'env(safe-area-inset-bottom)';
         const sar = 'env(safe-area-inset-right)';
 
-        this.createButton('jump', 'JUMP', `bottom: calc(18px + ${sab}); right: calc(18px + ${sar});`, false, 'arrow-big-up');
-        this.createButton('gather', 'GATHER', `bottom: calc(90px + ${sab}); right: calc(18px + ${sar});`, false, 'axe');
-        this.createButton('action', 'TOOL', `bottom: calc(162px + ${sab}); right: calc(18px + ${sar});`, false, 'backpack');
-        this.createButton('sprint', 'SPRINT', `bottom: calc(234px + ${sab}); right: calc(18px + ${sar});`, true, 'zap');
-        this.createButton('inventory', 'INV', `top: calc(15px + ${sat}); right: calc(15px + ${sar});`, false, 'backpack');
+        // Arc ("C" opening left) per the official layout: inventory highest
+        // on the right edge, sprint bends inward, gather is the deepest point,
+        // TOOL swings back right (crossed pickaxe+axe icon), jump at the tip.
+        this.createButton('jump', 'JUMP', `bottom: calc(14px + ${sab}); right: calc(84px + ${sar});`, false, 'arrow-big-up');
+        this.createButton('action', 'TOOL', `bottom: calc(48px + ${sab}); right: calc(18px + ${sar});`, false, 'tools');
+        this.createButton('gather', 'GATHER', `bottom: calc(146px + ${sab}); right: calc(18px + ${sar});`, false, 'axe');
+        this.createButton('sprint', 'SPRINT', `bottom: calc(218px + ${sab}); right: calc(52px + ${sar});`, true, 'zap');
+        this.createButton('inventory', 'INV', `top: calc(60px + ${sat}); right: calc(15px + ${sar});`, false, 'backpack');
 
         this._applySavedLayout();
+    }
+
+    _buttonDefaults() {
+        const sat = 'env(safe-area-inset-top)';
+        const sab = 'env(safe-area-inset-bottom)';
+        const sar = 'env(safe-area-inset-right)';
+        return [
+            ['jump', 'JUMP', `bottom: calc(14px + ${sab}); right: calc(84px + ${sar});`, false, 'arrow-big-up'],
+            ['action', 'TOOL', `bottom: calc(48px + ${sab}); right: calc(18px + ${sar});`, false, 'tools'],
+            ['gather', 'GATHER', `bottom: calc(146px + ${sab}); right: calc(18px + ${sar});`, false, 'axe'],
+            ['sprint', 'SPRINT', `bottom: calc(218px + ${sab}); right: calc(52px + ${sar});`, true, 'zap'],
+            ['inventory', 'INV', `top: calc(60px + ${sat}); right: calc(15px + ${sar});`, false, 'backpack']
+        ];
     }
 
     createButton(id, label, defaultPositionCss, isToggle = false, iconName = null) {
@@ -72,6 +89,10 @@ export class MobileControls {
                 this._saveButtonPosition(id, btn);
                 return; // do not trigger while repositioning
             }
+
+            // While the fullscreen layout editor is active, taps do nothing —
+            // the editor's own capture-phase handler moves the button.
+            if (this.isEditing) return;
 
             // ---- Normal tap ----
             this.audioManager?.playSound('click');
@@ -137,24 +158,35 @@ export class MobileControls {
                 b.element.style.bottom = 'auto';
             }
         });
-        // Save whatever was applied so it persists.
-        if (Object.keys(layout).length) {
-            localStorage.setItem('sa_layout_active', JSON.stringify(layout));
-        }
+    }
+
+    // Snapshot the CURRENT on-screen button positions as a layout object.
+    collectLayout() {
+        const cRect = this.container.getBoundingClientRect();
+        const layout = {};
+        Object.entries(this.buttons).forEach(([id, b]) => {
+            const r = b.element.getBoundingClientRect();
+            layout[id] = {
+                x: Math.min(1, Math.max(0, (r.left - cRect.left) / cRect.width)),
+                y: Math.min(1, Math.max(0, (r.top - cRect.top) / cRect.height))
+            };
+        });
+        return layout;
+    }
+
+    // Save the current on-screen arrangement as the active layout.
+    persistCurrentLayout() {
+        localStorage.setItem('sa_layout_active', JSON.stringify(this.collectLayout()));
     }
 
     resetLayout() {
         localStorage.removeItem('sa_layout_active');
-        Object.values(this.buttons).forEach(b => b.element.remove());
+        Object.values(this.buttons).forEach(b => {
+            b.element.remove();
+        });
         this.buttons = {};
-        const sat = 'env(safe-area-inset-top)';
-        const sab = 'env(safe-area-inset-bottom)';
-        const sar = 'env(safe-area-inset-right)';
-        this.createButton('jump', 'JUMP', `bottom: calc(18px + ${sab}); right: calc(18px + ${sar});`, false, 'arrow-big-up');
-        this.createButton('gather', 'GATHER', `bottom: calc(90px + ${sab}); right: calc(18px + ${sar});`, false, 'axe');
-        this.createButton('action', 'TOOL', `bottom: calc(162px + ${sab}); right: calc(18px + ${sar});`, false, 'backpack');
-        this.createButton('sprint', 'SPRINT', `bottom: calc(234px + ${sab}); right: calc(18px + ${sar});`, true, 'zap');
-        this.createButton('inventory', 'INV', `top: calc(15px + ${sat}); right: calc(15px + ${sar});`, false, 'backpack');
+        this._buttonDefaults().forEach(([id, label, css, toggle, icon]) =>
+            this.createButton(id, label, css, toggle, icon));
     }
 
     // Show/hide all buttons (hidden in the start menu).

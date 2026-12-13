@@ -7,13 +7,25 @@
 }
 
 :root {
-    --ink: #e8e2d4;
+    --ink: #e8e2d4;            /* light ink — text on dark HUD surfaces */
     --ink-dim: #a9b0a2;
     --leaf: #9fdc74;
     --leaf-deep: #3e7a2e;
     --wood: #8a5a2b;
     --panel: rgba(10, 18, 14, 0.88);
     --accent: #d4c49a;
+    /* aged parchment + dark ink — text and fills on parchment surfaces */
+    --parchment: #e8dcb5;
+    --parchment-dim: #ddcfa3;
+    --parchment-ink: #4a3a20;
+    --parchment-ink-dim: #7a6a48;
+    --bamboo-slat: repeating-linear-gradient(90deg,
+        #7d9e3a 0px, #93b04b 7px, #6b8a2f 14px, #5c7a28 21px);
+    --bamboo-slat-dim: repeating-linear-gradient(90deg,
+        #5e7a2e 0px, #708c3c 7px, #506826 14px, #445c20 21px);
+    --bamboo-joint: #4a5c1e;
+    --rope: #b08d5a;
+    --rope-dark: #7a5c33;
 }
 
 * {
@@ -92,26 +104,31 @@ canvas { display: block; width: 100%; height: 100%; }
 
 #loading-screen.hidden { opacity: 0; pointer-events: none; }
 
-/* floating decor images, scattered with varying transparency (JS-positioned) */
+/* cherry-blossom petals (JS-positioned; enter from top/left only) */
 #loading-floats { position: absolute; inset: 0; overflow: hidden; }
-#loading-floats img {
+
+#loading-floats .petal {
     position: absolute;
-    filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5));
-    animation: float-sway 9s ease-in-out infinite;
+    animation-name: petal-fall;
+    animation-timing-function: ease-in;
+    animation-iteration-count: infinite;
+    filter: drop-shadow(1px 2px 3px rgba(0, 0, 0, 0.35));
 }
 
-@keyframes float-sway {
-    0%, 100% { transform: translateY(0) rotate(-4deg); }
-    50% { transform: translateY(-14px) rotate(5deg); }
+@keyframes petal-fall {
+    0%   { transform: translate(0, 0) rotate(0deg); opacity: 0; }
+    8%   { opacity: var(--op, 0.6); }
+    85%  { opacity: var(--op, 0.6); }
+    100% { transform: translate(var(--drift-x, 60px), 110vh) rotate(var(--rot, 300deg)); opacity: 0; }
 }
 
-/* bamboo-styled loading bar */
+/* bamboo loading bar: stalk segments tied with string at both ends */
 #loading-bar {
+    position: relative;
     width: min(320px, 72vw);
-    height: 22px;
+    height: 24px;
     margin-top: 34px;
-    padding: 3px;
-    border-radius: 11px;
+    border-radius: 12px;
     background:
         repeating-linear-gradient(90deg,
             #6d4a24 0px, #8a5f30 6px, #5d3f1e 12px);
@@ -120,12 +137,30 @@ canvas { display: block; width: 100%; height: 100%; }
     overflow: hidden;
 }
 
+/* lashing string crossing the middle of the bar */
+#loading-bar::after {
+    content: '';
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    left: 50%;
+    width: 6px;
+    transform: translateX(-50%);
+    background:
+        repeating-linear-gradient(180deg,
+            #b08d5a 0px, #d9c39a 3px, #7a5c33 6px);
+    border-radius: 3px;
+    opacity: 0.9;
+    z-index: 2;
+}
+
 #loading-fill {
     width: 0%;
     height: 100%;
-    border-radius: 8px;
-    background: linear-gradient(90deg, #3e7a2e, #7ac74f);
-    box-shadow: 0 0 8px rgba(122, 199, 79, 0.6);
+    /* fresh bamboo stalk filling up the wooden rail */
+    background: repeating-linear-gradient(90deg,
+        #7d9e3a 0px, #93b04b 7px, #6b8a2f 14px, #5c7a28 21px);
+    box-shadow: 0 0 8px rgba(122, 199, 79, 0.5);
     transition: width 0.3s ease;
 }
 
@@ -192,33 +227,59 @@ canvas { display: block; width: 100%; height: 100%; }
     gap: 12px;
     padding: 13px 18px;
     min-height: 52px;
-    background: rgba(12, 24, 18, 0.55);
-    border: 1px solid rgba(159, 220, 116, 0.35);
+    /* bamboo rails on top & bottom, aged parchment face inside */
+    background:
+        linear-gradient(var(--parchment), var(--parchment)) padding-box,
+        repeating-linear-gradient(0deg,
+            #7d9e3a 0px, #93b04b 4px, #6b8a2f 8px, #5c7a28 12px) border-box;
+    border: 5px solid transparent;
     border-radius: 6px;
-    color: var(--ink);
+    color: var(--parchment-ink);
     font-family: 'MedievalSharp', serif;
     font-size: 1.15rem;
     letter-spacing: 0.14em;
     cursor: pointer;
-    transition: background 0.2s, border-color 0.2s, transform 0.15s;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+    transition: background 0.2s, border-color 0.2s, transform 0.15s, filter 0.15s;
 }
 
 .menu-btn:active {
     transform: scale(0.97);
-    background: rgba(62, 122, 46, 0.45);
+    filter: brightness(1.06);
 }
 
-.menu-btn:hover { background: rgba(62, 122, 46, 0.35); border-color: rgba(159, 220, 116, 0.7); }
+.menu-btn:hover { filter: brightness(1.08); }
+
+/* rope lashings wrapping the button ends, like string around a bamboo rail */
+.menu-btn { position: relative; }
+.menu-btn::after {
+    content: '';
+    position: absolute;
+    top: -5px;
+    bottom: -5px;
+    width: 7px;
+    border-radius: 3px;
+    background: repeating-linear-gradient(180deg,
+        #b08d5a 0px, #d9c39a 3px, #7a5c33 6px);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    pointer-events: none;
+}
+
+.menu-btn::after { left: 10px; }
 
 .menu-btn .btn-icon {
     width: 26px;
     height: 26px;
     flex: none;
-    color: var(--leaf);
+    color: var(--leaf-deep);
+    position: relative;
+    z-index: 1;
 }
 
+.menu-btn span:not(.btn-icon) { position: relative; z-index: 1; }
+
 .menu-btn.small { padding: 9px 14px; min-height: 40px; font-size: 0.95rem; }
-.menu-btn.subtle { background: rgba(12, 24, 18, 0.35); border-color: rgba(169, 176, 162, 0.3); }
+.menu-btn.subtle { background: rgba(12, 24, 18, 0.35); border-color: rgba(169, 176, 162, 0.3); color: var(--ink); }
 
 .menu-version {
     margin-top: auto;
@@ -253,12 +314,37 @@ canvas { display: block; width: 100%; height: 100%; }
     100% { transform: translate(var(--drift, 0px), 108vh) rotate(var(--rot, 360deg)); opacity: 0; }
 }
 
+/* ============ Bamboo frame helper ============ */
+
+/* Panels framed as bamboo stalks lashed with rope, parchment inside. */
+.bamboo-box {
+    position: relative;
+    background:
+        linear-gradient(var(--parchment), var(--parchment)) padding-box,
+        repeating-linear-gradient(90deg,
+            #7d9e3a 0px, #93b04b 7px, #6b8a2f 14px, #5c7a28 21px) border-box;
+    border: 9px solid transparent;
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.7);
+    border-radius: 12px;
+    color: var(--parchment-ink);
+}
+
+/* Rope lashings on a .bamboo-box: two crossed strings at each corner. */
+.bamboo-box::before {
+    content: '';
+    position: absolute;
+    inset: 6px;
+    border-radius: 8px;
+    border: 2px solid var(--rope-dark);
+    pointer-events: none;
+}
+
 /* ============ Settings panel ============ */
 
 #settings-panel {
     position: fixed;
     inset: 0;
-    z-index: 600;
+    z-index: 700; /* above the pause menu so OPTIONS works while paused */
     display: none;
     align-items: center;
     justify-content: center;
@@ -271,21 +357,37 @@ canvas { display: block; width: 100%; height: 100%; }
     max-height: 88dvh;
     overflow-y: auto;
     padding: 26px;
-    background: var(--panel);
-    border: 1px solid rgba(159, 220, 116, 0.3);
+    /* bamboo frame, parchment interior, rope corner ties */
+    background:
+        linear-gradient(var(--parchment), var(--parchment)) padding-box,
+        repeating-linear-gradient(90deg,
+            #7d9e3a 0px, #93b04b 7px, #6b8a2f 14px, #5c7a28 21px) border-box;
+    border: 9px solid transparent;
     border-radius: 12px;
     box-shadow: 0 18px 60px rgba(0, 0, 0, 0.7);
     display: flex;
     flex-direction: column;
     gap: 18px;
+    position: relative;
+    color: var(--parchment-ink);
+}
+
+/* rope knots on the settings box corners */
+.settings-box::after {
+    content: '';
+    position: absolute;
+    inset: 8px;
+    border-radius: 6px;
+    border: 2px dashed rgba(176, 141, 90, 0.35);
+    pointer-events: none;
 }
 
 .settings-title {
     font-family: 'MedievalSharp', serif;
     font-size: 1.7rem;
     letter-spacing: 0.16em;
-    color: var(--leaf);
-    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+    color: var(--leaf-deep);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
     text-align: center;
 }
 
@@ -294,52 +396,24 @@ canvas { display: block; width: 100%; height: 100%; }
 .settings-tab {
     flex: 1;
     padding: 10px;
-    background: rgba(12, 24, 18, 0.5);
-    border: 1px solid rgba(169, 176, 162, 0.25);
+    background: rgba(122, 92, 51, 0.12);
+    border: 1.5px solid rgba(122, 92, 51, 0.4);
     border-radius: 6px;
-    color: var(--ink-dim);
+    color: var(--parchment-ink-dim);
     font-family: 'MedievalSharp', serif;
     letter-spacing: 0.1em;
     cursor: pointer;
 }
 
 .settings-tab.active {
-    color: var(--ink);
-    border-color: rgba(159, 220, 116, 0.5);
-    background: rgba(62, 122, 46, 0.3);
+    color: var(--parchment-ink);
+    border-color: #6a8030;
+    background: rgba(125, 158, 58, 0.25);
 }
 
-.settings-hint { color: var(--ink-dim); font-size: 0.9rem; letter-spacing: 0.04em; }
+.settings-hint { color: var(--parchment-ink-dim); font-size: 0.9rem; letter-spacing: 0.04em; }
 
-#layout-editor {
-    position: relative;
-    height: 240px;
-    margin: 10px 0;
-    border-radius: 10px;
-    background:
-        radial-gradient(ellipse 80% 60% at 50% 40%, #14301f 0%, #0a1a12 80%);
-    border: 1px solid rgba(159, 220, 116, 0.2);
-    touch-action: none;
-}
-
-.layout-mirror {
-    position: absolute;
-    width: 52px;
-    height: 52px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: rgba(10, 20, 14, 0.75);
-    border: 2px solid rgba(159, 220, 116, 0.45);
-    color: var(--leaf);
-    cursor: grab;
-    touch-action: none;
-}
-
-.layout-mirror:active { cursor: grabbing; border-color: var(--leaf); }
-
-.layout-mirror .btn-icon { width: 24px; height: 24px; }
+.settings-actions { display: flex; flex-direction: column; gap: 10px; margin: 6px 0; }
 
 .preset-row { display: flex; gap: 10px; align-items: center; }
 
@@ -347,10 +421,10 @@ canvas { display: block; width: 100%; height: 100%; }
     flex: 1;
     min-width: 0;
     padding: 10px 12px;
-    background: rgba(6, 12, 9, 0.8);
-    border: 1px solid rgba(169, 176, 162, 0.3);
+    background: rgba(255, 252, 240, 0.55);
+    border: 1px solid rgba(122, 92, 51, 0.5);
     border-radius: 6px;
-    color: var(--ink);
+    color: var(--parchment-ink);
     font-family: 'MedievalSharp', serif;
     letter-spacing: 0.05em;
 }
@@ -362,26 +436,26 @@ canvas { display: block; width: 100%; height: 100%; }
     align-items: center;
     gap: 10px;
     padding: 8px 12px;
-    background: rgba(12, 24, 18, 0.4);
+    background: rgba(122, 92, 51, 0.12);
     border-radius: 6px;
-    border: 1px solid rgba(169, 176, 162, 0.15);
+    border: 1px solid rgba(122, 92, 51, 0.3);
 }
 
-.preset-name { flex: 1; color: var(--ink); letter-spacing: 0.06em; }
-.preset-empty { color: #5f7a66; font-size: 0.85rem; padding: 4px 8px; }
+.preset-name { flex: 1; color: var(--parchment-ink); letter-spacing: 0.06em; }
+.preset-empty { color: var(--parchment-ink-dim); font-size: 0.85rem; padding: 4px 8px; }
 
 .preset-apply, .preset-del {
     padding: 6px 12px;
     border-radius: 4px;
-    border: 1px solid rgba(159, 220, 116, 0.4);
-    background: rgba(62, 122, 46, 0.3);
-    color: var(--ink);
+    border: 1px solid rgba(74, 122, 46, 0.5);
+    background: rgba(125, 158, 58, 0.25);
+    color: var(--parchment-ink);
     font-family: 'MedievalSharp', serif;
     letter-spacing: 0.08em;
     cursor: pointer;
 }
 
-.preset-del { border-color: rgba(200, 90, 60, 0.5); background: rgba(120, 40, 20, 0.35); }
+.preset-del { border-color: rgba(160, 60, 40, 0.5); background: rgba(160, 60, 40, 0.18); }
 
 .map-options { display: flex; flex-direction: column; gap: 10px; }
 
@@ -390,17 +464,199 @@ canvas { display: block; width: 100%; height: 100%; }
     align-items: center;
     gap: 12px;
     padding: 12px 16px;
-    background: rgba(12, 24, 18, 0.5);
-    border: 1px solid rgba(169, 176, 162, 0.25);
+    background: rgba(122, 92, 51, 0.12);
+    border: 1.5px solid rgba(122, 92, 51, 0.4);
     border-radius: 6px;
-    color: var(--ink-dim);
+    color: var(--parchment-ink-dim);
     font-family: 'MedievalSharp', serif;
     letter-spacing: 0.08em;
     cursor: pointer;
 }
 
-.map-option.active { color: var(--ink); border-color: rgba(159, 220, 116, 0.6); background: rgba(62, 122, 46, 0.28); }
-.map-option .btn-icon { width: 22px; height: 22px; color: var(--leaf); }
+.map-option.active { color: var(--parchment-ink); border-color: #6a8030; background: rgba(125, 158, 58, 0.25); }
+.map-option .btn-icon { width: 22px; height: 22px; color: var(--leaf-deep); }
+
+/* ============ Fullscreen layout editor ============ */
+
+#layout-editor-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 590;
+    display: none;
+    flex-direction: column;
+    justify-content: flex-end;
+    pointer-events: none;
+}
+
+#layout-editor-overlay.active { display: flex; }
+
+.layout-editor-hint {
+    align-self: center;
+    margin-bottom: 12px;
+    padding: 8px 18px;
+    background: rgba(3, 8, 6, 0.8);
+    border: 1px solid rgba(159, 220, 116, 0.4);
+    border-radius: 999px;
+    color: var(--ink);
+    font-size: 0.85rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.layout-editor-bar {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+    padding: calc(12px + env(safe-area-inset-bottom)) 16px;
+    pointer-events: auto;
+    background: linear-gradient(to top, rgba(3, 8, 6, 0.9), rgba(3, 8, 6, 0.0));
+}
+
+/* Buttons glow while being arranged */
+.game-btn.editing {
+    border-color: var(--leaf);
+    box-shadow: 0 0 12px rgba(159, 220, 116, 0.55);
+}
+
+/* ============ Pause menu (Minecraft-style) ============ */
+
+#pause-menu {
+    position: fixed;
+    inset: 0;
+    z-index: 650;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(3, 8, 6, 0.66);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s;
+}
+
+#pause-menu.open { opacity: 1; pointer-events: auto; }
+
+.pause-box {
+    width: min(420px, 88vw);
+    padding: 28px 24px;
+    /* bamboo frame, parchment interior */
+    background:
+        linear-gradient(var(--parchment), var(--parchment)) padding-box,
+        repeating-linear-gradient(90deg,
+            #7d9e3a 0px, #93b04b 7px, #6b8a2f 14px, #5c7a28 21px) border-box;
+    border: 9px solid transparent;
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.7);
+    color: var(--parchment-ink);
+}
+
+/* rope X-lashings at the four corners of the pause box */
+.pause-box::after {
+    content: '';
+    position: absolute;
+    inset: 6px;
+    border-radius: 8px;
+    border: 2px dashed rgba(122, 92, 51, 0.5);
+    pointer-events: none;
+}
+
+.pause-box { position: relative; }
+
+.pause-title {
+    font-family: 'MedievalSharp', serif;
+    font-size: 1.8rem;
+    letter-spacing: 0.2em;
+    color: var(--leaf-deep);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    text-align: center;
+    margin-bottom: 14px;
+}
+
+.pause-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.pause-version {
+    margin-top: 18px;
+    text-align: center;
+    font-size: 0.72rem;
+    color: var(--parchment-ink-dim);
+    letter-spacing: 0.18em;
+}
+
+/* ============ Load-save grid ============ */
+
+#load-save-grid {
+    position: fixed;
+    inset: 0;
+    z-index: 640;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(3, 8, 6, 0.75);
+    pointer-events: auto;
+}
+
+#load-save-grid.open { display: flex; }
+
+.saves-box {
+    width: min(520px, 92vw);
+    max-height: 86dvh;
+    overflow-y: auto;
+    padding: 24px;
+    /* bamboo frame, parchment interior */
+    background:
+        linear-gradient(var(--parchment), var(--parchment)) padding-box,
+        repeating-linear-gradient(90deg,
+            #7d9e3a 0px, #93b04b 7px, #6b8a2f 14px, #5c7a28 21px) border-box;
+    border: 9px solid transparent;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    color: var(--parchment-ink);
+}
+
+#saves-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 60dvh;
+    overflow-y: auto;
+}
+
+.save-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 14px;
+    background: rgba(122, 92, 51, 0.12);
+    border: 1.5px solid rgba(122, 92, 51, 0.4);
+    border-radius: 8px;
+    color: var(--parchment-ink);
+}
+
+.save-date { flex: 1; min-width: 140px; display: flex; flex-direction: column; gap: 2px; }
+.save-day { font-size: 1.02rem; letter-spacing: 0.08em; color: var(--leaf-deep); }
+.save-when { font-size: 0.8rem; color: var(--parchment-ink-dim); letter-spacing: 0.06em; }
+
+.save-stats { display: flex; gap: 12px; }
+.save-stat {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+}
+.save-stat .btn-icon { width: 18px; height: 18px; color: var(--leaf-deep); }
+
+.save-actions { display: flex; gap: 8px; }
 
 /* ============ In-game HUD ============ */
 
@@ -439,28 +695,35 @@ canvas { display: block; width: 100%; height: 100%; }
 }
 .hud-chip .chip-count { font-weight: 700; letter-spacing: 0.05em; }
 
-#stamina-bar {
-    position: absolute;
-    bottom: calc(24px + env(safe-area-inset-bottom));
-    left: calc(18px + env(safe-area-inset-left));
+/* Bars sit in the top-left HUD stack, directly under the resource pills. */
+.hud-bar {
     width: min(180px, 34vw);
     height: 12px;
     background: rgba(0, 0, 0, 0.5);
     border: 1px solid rgba(255, 255, 255, 0.7);
     border-radius: 6px;
-    z-index: 100;
     overflow: hidden;
 }
+
+#health-fill {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(180deg, #d45a4a, #b02218);
+    transition: width 0.2s;
+}
+
+#health-fill.low { background: linear-gradient(180deg, #e04a3a, #8f130a); }
 
 #stamina-fill {
     width: 100%;
     height: 100%;
-    background: #4a9a3a;
-    transition: width 0.1s, background 0.3s;
+    /* navy blue */
+    background: linear-gradient(180deg, #3a5ca8, #1e3a6e);
+    transition: width 0.1s;
 }
 
-#stamina-fill.low { background: #e67e22; }
-#stamina-bar.exhausted { animation: stamina-pulse 0.8s infinite; }
+#stamina-fill.low { background: linear-gradient(180deg, #4a6ec8, #2a4a8e); }
+.hud-bar.exhausted { animation: stamina-pulse 0.8s infinite; }
 
 @keyframes stamina-pulse {
     0%, 100% { box-shadow: 0 0 0 2px rgba(230, 60, 60, 0.9); }
@@ -548,18 +811,22 @@ canvas { display: block; width: 100%; height: 100%; }
     box-shadow: 0 0 14px rgba(224, 85, 85, 0.55);
 }
 
-/* ============ Inventory (redesigned) ============ */
+/* ============ Inventory (bamboo slots tied with string) ============ */
 
 #inventory-ui {
     position: absolute;
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    background: var(--panel);
-    border: 1px solid rgba(159, 220, 116, 0.3);
+    /* bamboo frame, aged parchment interior */
+    background:
+        linear-gradient(var(--parchment), var(--parchment)) padding-box,
+        repeating-linear-gradient(90deg,
+            #7d9e3a 0px, #93b04b 7px, #6b8a2f 14px, #5c7a28 21px) border-box;
+    border: 9px solid transparent;
     border-radius: 14px;
     padding: 22px;
-    color: var(--ink);
+    color: var(--parchment-ink);
     font-family: 'MedievalSharp', serif;
     display: none;
     flex-direction: column;
@@ -574,43 +841,62 @@ canvas { display: block; width: 100%; height: 100%; }
 #inventory-ui h2 {
     font-size: 1.45rem;
     letter-spacing: 0.16em;
-    color: var(--leaf);
+    color: var(--leaf-deep);
     margin-bottom: 16px;
-    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
 .inv-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(56px, 64px));
-    gap: 10px;
+    gap: 12px;
 }
 
+/* Each slot is a small bamboo tray on the parchment: slat border, string
+   tied across the front, items sitting on the paper. */
 .inv-slot {
+    position: relative;
     width: 100%;
     aspect-ratio: 1;
-    background: rgba(255, 255, 255, 0.07);
-    border: 2px solid rgba(255, 255, 255, 0.18);
-    border-radius: 10px;
+    background: rgba(122, 92, 51, 0.14);
+    border: 3px solid;
+    border-image: repeating-linear-gradient(90deg,
+        #7d9e3a 0px, #93b04b 5px, #6b8a2f 10px, #5c7a28 15px) 1;
+    border-radius: 8px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     cursor: pointer;
     touch-action: none;
+    box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.15), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+/* the rope string crossing the slot front */
+.inv-slot::before {
+    content: '';
+    position: absolute;
+    top: 4px;
+    left: 8px;
+    right: 8px;
+    height: 0;
+    border-top: 1.5px dashed rgba(122, 92, 51, 0.55);
 }
 
 .inv-slot.selected {
-    background: rgba(159, 220, 116, 0.18);
-    border-color: var(--leaf);
+    background: rgba(125, 158, 58, 0.3);
+    border-image: repeating-linear-gradient(90deg,
+        #93b04b 0px, #b3d474 5px, #7d9e3a 10px, #6b8a2f 15px) 1;
 }
 
-.inv-slot .slot-icon { width: 34px; height: 34px; color: var(--ink); }
+.inv-slot .slot-icon { width: 30px; height: 30px; color: #3a2a12; }
 .inv-slot .slot-icon .icon-svg { stroke: currentColor; }
 .inv-slot .slot-count {
     font-size: 0.82rem;
     font-weight: 700;
-    color: var(--ink);
+    color: #3a2a12;
     margin-top: 2px;
+    text-shadow: none;
 }
 
 .inv-close {
@@ -619,22 +905,26 @@ canvas { display: block; width: 100%; height: 100%; }
     align-items: center;
     gap: 10px;
     padding: 10px 22px;
-    background: rgba(62, 122, 46, 0.4);
-    border: 1px solid rgba(159, 220, 116, 0.5);
+    background:
+        linear-gradient(var(--parchment), var(--parchment)) padding-box,
+        repeating-linear-gradient(0deg,
+            #7d9e3a 0px, #93b04b 4px, #6b8a2f 8px, #5c7a28 12px) border-box;
+    border: 5px solid transparent;
     border-radius: 8px;
-    color: var(--ink);
+    color: var(--parchment-ink);
     font-family: 'MedievalSharp', serif;
     font-size: 1rem;
     letter-spacing: 0.12em;
     cursor: pointer;
 }
 
-.inv-close .btn-icon { width: 20px; height: 20px; color: var(--leaf); }
+.inv-close .btn-icon { width: 20px; height: 20px; color: var(--leaf-deep); }
 
-/* Empty slot hint */
+/* Empty slot hint: a knot of string in the empty bamboo cup */
 .inv-slot .slot-empty {
-    width: 10px;
-    height: 10px;
+    width: 14px;
+    height: 14px;
+    border: 2px dashed rgba(122, 92, 51, 0.65);
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.12);
+    background: rgba(0, 0, 0, 0.06);
 }

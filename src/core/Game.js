@@ -11,7 +11,11 @@ import { HUD } from '../ui/HUD.js';
 import { InventoryUI } from '../ui/InventoryUI.js';
 import { StartMenu } from '../ui/StartMenu.js';
 import { SettingsPanel } from '../ui/SettingsPanel.js';
+import { LayoutEditor } from '../ui/LayoutEditor.js';
 import { LeafParticles } from '../ui/LeafParticles.js';
+import { BlossomPetals } from '../ui/BlossomPetals.js';
+import { PauseMenu, LoadSaveGrid } from '../ui/PauseMenu.js';
+import { SaveSystem } from './SaveSystem.js';
 import { WorldGenerator } from '../world/WorldGenerator.js';
 import { EquipmentSystem } from '../inventory/EquipmentSystem.js';
 import { ResourceSystem } from '../resources/ResourceSystem.js';
@@ -37,6 +41,9 @@ export class Game {
         this.inventoryUI = null;
         this.startMenu = null;
         this.settingsPanel = null;
+        this.layoutEditor = null;
+        this.pauseMenu = null;
+        this.loadSaveGrid = null;
         this.worldGenerator = null;
         this.equipmentSystem = null;
         this.resourceSystem = null;
@@ -48,7 +55,7 @@ export class Game {
 
         this.clock = new THREE.Clock();
         this.isRunning = false;
-        this.state = 'loading'; // loading -> menu -> game
+        this.state = 'loading'; // loading -> menu -> game (-> paused)
         this.delta = 0;
         this.timeStep = 1 / 60;
         this.maxSubSteps = 5;
@@ -96,7 +103,7 @@ export class Game {
 
         this.setLoadProgress(0.05, 'Generating world...');
         await this.worldGenerator.generate();
-        this._scatterLoadingFloats();
+        this._scatterLoadingPetals();
         this.setLoadProgress(0.35, 'Loading characters...');
 
         await this.loadInitialAssets();
@@ -106,6 +113,7 @@ export class Game {
             if (this.state === 'game') this.playerController?.jump();
         });
         window.addEventListener('game_inventory', () => this.inventoryUI.toggle());
+        window.addEventListener('game_pause', () => this._togglePause());
         window.addEventListener('resize', this.onResize);
         window.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -141,6 +149,8 @@ export class Game {
             this.companion.scale.set(0.15, 0.15, 0.15);
             AssetManager.setupShadows(this.companion);
             this.sceneManager.add(this.companion);
+            // Keep animations for later menu restores (quit-to-menu).
+            this.companionAnimations = companionGltf.animations;
             // Menu-only companion (no follow system, no per-frame cost in game)
             this.menuCompanion = new CompanionSystem(this.companion, companionGltf.animations);
             this.menuCompanion.placeNear(this.player, this.worldGenerator);
@@ -159,14 +169,32 @@ export class Game {
 
         this.startMenu = new StartMenu(this.container, {
             onNewGame: () => this._startNewGame(),
-            onLoadSave: () => this.hud.showToast('No save data yet'),
+            onLoadSave: () => this._openLoadGrid(),
             onSettings: () => this.settingsPanel.toggle()
         });
 
         this.mobileControls = new MobileControls(this.container, this.audioManager);
         this.mobileControls.setVisible(false);
 
-        this.settingsPanel = new SettingsPanel(this.container, { mobileControls: this.mobileControls });
+        this.layoutEditor = new LayoutEditor(this.container, this.mobileControls);
+
+        this.settingsPanel = new SettingsPanel(this.container, {
+            mobileControls: this.mobileControls,
+            layoutEditor: this.layoutEditor
+        });
+
+        this.loadSaveGrid = new LoadSaveGrid(this.container, {
+            onLoad: (slot) => this._loadSave(slot),
+            onClose: () => this.loadSaveGrid.close()
+        });
+
+        this.pauseMenu = new PauseMenu(this.container, {
+            onResume: () => this._togglePause(),
+            onSave: () => this._saveGame(),
+            onSaveQuit: () => this._saveAndQuit(),
+            onOptions: () => this.settingsPanel.open()
+        });
+        this.pauseMenu.element.style.display = 'none';
 
         this.state = 'menu';
         this.hideLoadingScreen();
@@ -206,34 +234,143 @@ export class Game {
         this.hud.showTool('Tap TOOL to equip the axe');
     }
 
+    // ---- Save / Load ------------------------------------------------------
+
+    _openLoadGrid() {
+        this.loadSaveGrid.open();
+    }
+
+    _saveGame() {
+        const slot = SaveSystem.captureSave({
+            player: this.player,
+            playerController: this.playerController,
+            cameraController: this.cameraController,
+            inventorySystem: this.inventorySystem,
+            equipmentSystem: this.equipmentSystem,
+            worldGenerator: this.worldGenerator
+        });
+        SaveSystem.save(slot);
+        this.hud.showToast('Game saved');
+    }
+
+    _saveAndQuit() {
+        this._saveGame();
+        this._quitToMenu();
+    }
+
+    // Pause overlay down, back to the start menu with its live world.
+    _quitToMenu() {
+        this.pauseMenu.close();
+        this.pauseMenu.element.style.display = 'none';
+        this.inventoryUI.element.style.display = 'none';
+        this.inventoryUI.isOpen = false;
+        this.settingsPanel.close();
+
+        // Remove the in-game camera touch zone so menu taps work again.
+        this.cameraController?.dispose?.();
+        this.cameraController = null;
+
+        // Sheathe any tool while walking around the menu.
+        this.equipmentSystem?.unequip();
+
+        this.state = 'menu';
+
+        // Restore the menu-only scenery
+        this.leafParticles = new LeafParticles(this.container);
+        this.startMenu = new StartMenu(this.container, {
+            onNewGame: () => this._startNewGame(),
+            onLoadSave: () => this._openLoadGrid(),
+            onSettings: () => this.settingsPanel.toggle()
+        });
+
+        // Menu companion comes back for the backdrop
+        if (this.companion && !this.menuCompanion) {
+            this.sceneManager.add(this.companion);
+            this.menuCompanion = new CompanionSystem(this.companion, this.companionAnimations);
+            this.menuCompanion.placeNear(this.player, this.worldGenerator);
+        }
+
+        this.mobileControls.setVisible(false);
+        this._setGameplayUIVisible(false);
+    }
+
+    async _loadSave(slot) {
+        this.loadSaveGrid.close();
+
+        // If we are already in-game, the loaded state simply replaces it.
+        if (this.state !== 'game') {
+            await this._startNewGame();
+        }
+
+        // Restore player
+        this.player.position.set(slot.player.x, slot.player.y, slot.player.z);
+        this.player.rotation.y = slot.player.rotY;
+
+        // Restore stamina + health
+        if (this.playerController) {
+            this.playerController.stamina = slot.stamina ?? 100;
+            this.playerController.health = slot.health ?? 100;
+        }
+
+        // Restore camera orbit
+        if (this.cameraController && slot.camera) {
+            this.cameraController.spherical.theta = slot.camera.theta;
+            this.cameraController.spherical.phi = slot.camera.phi;
+            this.cameraController.targetDistance = slot.camera.distance;
+        }
+
+        // Restore inventory
+        this.inventorySystem.items = (slot.inventory || []).map(i =>
+            i ? { name: i.name, count: i.count } : null);
+        this.inventoryUI.update(this.inventorySystem.getItems());
+
+        // Restore equipped tool
+        if (this.equipmentSystem) {
+            if (slot.equippedTool) this.equipmentSystem.equip(slot.equippedTool);
+            else this.equipmentSystem.unequip();
+        }
+
+        // Restore world: already-harvested resources must not respawn.
+        if (this.worldGenerator) {
+            this.worldGenerator._harvested = new Set(slot.harvested || []);
+            localStorage.setItem('sa_harvested', JSON.stringify(slot.harvested || []));
+        }
+
+        this.hud.showToast('Save loaded');
+    }
+
+    // ---- Pause -----------------------------------------------------------
+
+    _togglePause() {
+        if (this.state === 'game') {
+            this.state = 'paused';
+            this.pauseMenu.element.style.display = 'flex';
+            this.pauseMenu.open();
+            this.hud.setPaused(true);
+        } else if (this.state === 'paused') {
+            this.state = 'game';
+            this.pauseMenu.close();
+            this.pauseMenu.element.style.display = 'none';
+            this.hud.setPaused(false);
+        }
+    }
+
     _setGameplayUIVisible(visible) {
         this.hud.setVisible?.(visible);
+        this.inputManager?.setVisible?.(visible);
         this.inventoryUI.element.style.display = 'none';
         this.inventoryUI.isOpen = false;
     }
 
     // ---- Loading screen helpers ----------------------------------------
 
-    // Scatter existing PNGs from the environment pack around the loading
-    // screen with varying opacity — soft moss/leaf/foliage look.
-    _scatterLoadingFloats() {
+    // Cherry-blossom petals: same leaf SVG shape as the menu leaves but
+    // recoloured pink/red/yellow; they drift in only from the top and
+    // left edges at random intervals (see BlossomPetals).
+    _scatterLoadingPetals() {
         const host = document.getElementById('loading-floats');
         if (!host) return;
-        const pngs = ['Grass.png', 'Flowers.png', 'Leaves_TwistedTree.png', 'Bark_NormalTree.png'];
-        const count = 8;
-        for (let i = 0; i < count; i++) {
-            const img = document.createElement('img');
-            img.src = `/assets/environment/glTF/${pngs[i % pngs.length]}`;
-            img.style.left = `${5 + Math.random() * 85}%`;
-            img.style.top = `${5 + Math.random() * 85}%`;
-            const size = 60 + Math.random() * 120;
-            img.style.width = `${size}px`;
-            img.style.height = 'auto';
-            img.style.opacity = `${0.08 + Math.random() * 0.2}`;
-            img.style.animationDuration = `${7 + Math.random() * 8}s`;
-            img.style.animationDelay = `${-Math.random() * 8}s`;
-            host.appendChild(img);
-        }
+        this._loadingPetals = new BlossomPetals(host, 16);
     }
 
     setLoadProgress(fraction, label) {
@@ -248,6 +385,7 @@ export class Game {
         const screen = document.getElementById('loading-screen');
         if (screen) {
             screen.classList.add('hidden');
+            this._loadingPetals?.dispose();
             setTimeout(() => screen.remove(), 700);
         }
     }
@@ -314,6 +452,7 @@ export class Game {
             return;
         }
 
+        // Paused: freeze gameplay but keep rendering the frozen frame.
         if (this.state !== 'game') return;
 
         // ---- Gameplay ----
@@ -342,7 +481,7 @@ export class Game {
                 this.animationController.triggerAttack();
 
                 setTimeout(() => {
-                    this.resourceSystem?.harvest(equippedTool);
+                    if (this.state === 'game') this.resourceSystem?.harvest(equippedTool);
                 }, 300);
             }
 
@@ -360,7 +499,10 @@ export class Game {
 
         if (this.resourceSystem) this.resourceSystem.update(delta);
 
-        this.hud.update(this.inventorySystem.getItems(), this.playerController.stamina, this.fps,
+        // Health lives on the player controller; future damage sources
+        // (attackers, falls, hunger) will subtract from it here.
+        const health = this.playerController?.health ?? 100;
+        this.hud.update(this.inventorySystem.getItems(), this.playerController.stamina, health, this.fps,
             this.playerController.isExhausted);
         if (this.inventoryUI.isOpen) {
             this.inventoryUI.update(this.inventorySystem.getItems());
